@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reserva de Citas para Revisión</title>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary: #7F5AF0;
+            --primary-dark: #5D3FD3;
+            --accent: #2CB5E3;
+            --secondary: #FF4D6D;
+            --success: #00C9A7;
+            --bg-dark: #0B0C10;
+            --bg-mid: #1A1A2E;
+            --card-bg: rgba(30, 30, 50, 0.7);
+            --card-border: rgba(255, 255, 255, 0.1);
+            --text: #FFFFFF;
+            --text-muted: #A0A0B5;
+            --shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        
+        body {
+            background: radial-gradient(circle at top left, #16213E, var(--bg-dark));
+            color: var(--text);
+            min-height: 100vh;
+            padding: 20px;
+            line-height: 1.6;
+        }
+
+        .container { max-width: 950px; margin: 0 auto; }
+        
+        header { text-align: center; padding: 40px 0 30px; }
+        header h1 {
+            font-size: 2.8rem;
+            background: linear-gradient(90deg, var(--accent), var(--secondary), var(--primary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
+            letter-spacing: -1px;
+        }
+        header p { color: var(--text-muted); font-size: 1.1rem; }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 25px;
+            margin-bottom: 25px;
+            backdrop-filter: blur(12px);
+            box-shadow: var(--shadow);
+            transition: transform 0.3s ease;
+        }
+        .card:hover { transform: translateY(-2px); }
+
+        h3 { margin-bottom: 20px; font-weight: 600; color: var(--accent); }
+
+        .input-group { margin-bottom: 20px; }
+        .input-group label { display: block; margin-bottom: 8px; color: var(--text-muted); font-weight: 500; }
+        .input-group input {
+            width: 100%; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--card-border);
+            background: rgba(0,0,0,0.4); color: var(--text); font-size: 1rem; transition: 0.3s;
+        }
+        .input-group input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(44, 181, 227, 0.2); }
+        .input-hint { color: var(--accent); font-size: 0.9rem; margin-top: -10px; margin-bottom: 15px; display: block; }
+
+        .btn {
+            padding: 14px 24px; border: none; border-radius: 10px; font-weight: 600; cursor: pointer;
+            transition: 0.3s; font-size: 1rem; display: inline-flex; align-items: center; gap: 8px;
+        }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
+        .btn-primary { background: linear-gradient(135deg, var(--primary), var(--accent)); color: white; }
+        .btn-primary:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(127, 90, 240, 0.4); }
+        .btn-danger { background: linear-gradient(135deg, #FF416C, #E83E4B); color: white; }
+        .btn-danger:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(255, 65, 108, 0.4); }
+        .btn-success { background: linear-gradient(135deg, var(--success), #00E6A8); color: #0A2A1F; }
+        .btn-secondary { background: rgba(255,255,255,0.1); color: var(--text); border: 1px solid var(--card-border); }
+        .btn-secondary:hover { background: rgba(255,255,255,0.2); }
+
+        .slots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 15px; margin-top: 20px; }
+        .slot {
+            background: rgba(0,0,0,0.3); padding: 18px 12px; border-radius: 12px; text-align: center;
+            cursor: pointer; border: 2px solid transparent; transition: 0.3s; position: relative;
+        }
+        .slot:hover:not(.booked) { border-color: var(--accent); background: rgba(44, 181, 227, 0.15); }
+        .slot.selected { border-color: var(--success); background: rgba(0, 201, 167, 0.2); transform: scale(1.05); }
+        .slot.booked { opacity: 0.6; cursor: not-allowed; background: rgba(232, 62, 75, 0.1); border-color: #E83E4B; }
+        .slot-date { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 6px; text-transform: capitalize; }
+        .slot-time { font-size: 1.3rem; font-weight: bold; }
+        .slot-user { margin-top: 8px; font-size: 0.8rem; color: var(--secondary); font-weight: 500; }
+
+        .stats { display: flex; gap: 15px; margin-bottom: 25px; flex-wrap: wrap; }
+        .stat-box { background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; flex: 1; min-width: 100px; text-align: center; border: 1px solid var(--card-border); }
+        .stat-value { font-size: 1.8rem; font-weight: bold; background: linear-gradient(90deg, var(--accent), var(--primary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .stat-label { font-size: 0.85rem; color: var(--text-muted); margin-top: 5px; }
+
+        .admin-footer { text-align: center; margin-top: 50px; padding-bottom: 30px; }
+
+        /* Admin Panel */
+        .admin-panel { 
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(11, 12, 16, 0.95); z-index: 1000; padding: 20px; overflow-y: auto; 
+            backdrop-filter: blur(10px);
+        }
+        .admin-content { max-width: 750px; margin: 40px auto; background: var(--bg-mid); border: 1px solid var(--card-border); border-radius: 20px; padding: 30px; position: relative; box-shadow: var(--shadow); }
+        .close-admin { position: absolute; top: 20px; right: 20px; background: none; border: none; color: var(--text-muted); font-size: 2rem; cursor: pointer; transition: 0.3s; }
+        .close-admin:hover { color: var(--secondary); transform: rotate(90deg); }
+
+        .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px; }
+        
+        /* Modals */
+        .modal { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--bg-mid); padding: 35px; border-radius: 20px; border: 1px solid var(--card-border); z-index: 2000; text-align: center; width: 92%; max-width: 460px; box-shadow: 0 25px 60px rgba(0,0,0,0.7); }
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1999; }
+
+        .hidden { display: none !important; }
+        .text-center { text-align: center; }
+        .mt-3 { margin-top: 30px; }
+
+        @media (max-width: 600px) {
+            header h1 { font-size: 2rem; }
+            .slots-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Reserva de Citas para Revisión</h1>
+            <p>Sistema de agendamiento profesional 2026</p>
+        </header>
+
+        <div class="card" id="bookingSection">
+            <h3>1. Ingresa tus datos</h3>
+            <div class="input-group">
+                <label>Nombre completo *</label>
+                <input type="text" id="userName" placeholder="Ej: María González López">
+            </div>
+            <span class="input-hint">💡 Solo el nombre es obligatorio para reservar tu cita.</span>
+        </div>
+
+        <div class="card" id="slotsSection">
+            <h3>2. Selecciona un horario disponible</h3>
+            <div class="stats">
+                <div class="stat-box"><div class="stat-value" id="totalSlots">0</div><div class="stat-label">Total</div></div>
+                <div class="stat-box"><div class="stat-value" id="availSlots">0</div><div class="stat-label">Disponibles</div></div>
+                <div class="stat-box"><div class="stat-value" id="bookedSlots">0</div><div class="stat-label">Reservadas</div></div>
+            </div>
+            <div class="slots-grid" id="slotsGrid"></div>
+        </div>
+
+        <div class="card hidden text-center" id="confirmSection">
+            <button class="btn btn-primary" id="confirmBtn" disabled>✅ Confirmar Reserva</button>
+        </div>
+
+        <div class="admin-footer">
+            <button class="btn btn-secondary" id="openAdmin">🔐 Acceso Administrador</button>
+        </div>
+    </div>
+
+    <!-- Password Modal -->
+    <div class="modal-overlay" id="passOverlay"></div>
+    <div class="modal" id="passModal">
+        <h3 style="color: var(--accent); margin-bottom: 15px;">🔒 Acceso Administrador</h3>
+        <div class="input-group" style="margin: 20px 0;">
+            <input type="password" id="adminPass" placeholder="Ingrese contraseña">
+        </div>
+        <button class="btn btn-primary" id="checkPassBtn" style="width: 100%; margin-bottom: 10px;">Acceder</button>
+        <button class="btn btn-secondary" id="cancelPassBtn" style="width: 100%;">Cancelar</button>
+    </div>
+
+    <!-- Admin Panel -->
+    <div class="admin-panel" id="adminPanel">
+        <div class="admin-content">
+            <button class="close-admin" id="closeAdmin">✕</button>
+            <h2 style="margin-bottom: 25px; color: var(--accent);">🔧 Panel de Administrador</h2>
+            <div class="admin-grid">
+                <button class="btn btn-primary" id="addSlotBtn">➕ Agregar Horario</button>
+                <button class="btn btn-danger" id="clearAllBtn">🗑️ Borrar todas las citas</button>
+                <button class="btn btn-success" id="exportBtn">📥 Exportar Excel</button>
+            </div>
+            <h3 style="margin: 20px 0 15px;">📋 Citas Reservadas</h3>
+            <div id="adminList" style="max-height: 350px; overflow-y: auto; background: rgba(0,0,0,0.3); padding: 15px; border-radius: 12px; border: 1px solid var(--card-border);"></div>
+        </div>
+    </div>
+
+    <!-- Add Slot Modal -->
+    <div class="modal-overlay" id="addOverlay"></div>
+    <div class="modal" id="addSlotModal">
+        <h3 style="color: var(--accent);">Agregar Nuevo Horario</h3>
+        <div class="input-group" style="margin-top: 20px;">
+            <label>Fecha</label>
+            <input type="date" id="newDate">
+        </div>
+        <div class="input-group">
+            <label>Hora</label>
+            <input type="time" id="newTime">
+        </div>
+        <button class="btn btn-primary" id="saveSlotBtn" style="width: 100%; margin-bottom: 10px;">➕ Agregar Horario</button>
+        <button class="btn btn-secondary" id="cancelAddBtn" style="width: 100%;">Cancelar</button>
+    </div>
+
+    <!-- Success Modal -->
+    <div class="modal-overlay" id="successOverlay"></div>
+    <div class="modal" id="successModal">
+        <div style="font-size: 4rem; margin-bottom: 15px;">✨</div>
+        <h2 style="color: var(--success); margin-bottom: 15px;">¡Reserva Confirmada!</h2>
+        <p style="color: var(--text-muted);">Tu cita ha sido agendada exitosamente</p>
+        <div style="background: rgba(255,255,255,0.08); padding: 18px; border-radius: 12px; margin: 25px 0; text-align: left; border-left: 4px solid var(--accent);">
+            <p><strong>Nombre:</strong> <span id="confName"></span></p>
+            <p><strong>Fecha:</strong> <span id="confDate"></span></p>
+            <p><strong>Hora:</strong> <span id="confTime"></span></p>
+            <p><strong>Código:</strong> <span id="confCode"></span></p>
+        </div>
+        <p style="color: var(--secondary); font-size: 0.9rem; margin-bottom: 25px;">📌 Guarda este código para consultas o cancelaciones.</p>
+        <button class="btn btn-success" id="closeSuccess" style="width: 100%;">✅ Entendido</button>
+    </div>
+
+<!-- Firebase SDKs (CDN) -->
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+
+<script>
+    // 🔑 PEGA AQUÍ TU CONFIGURACIÓN DE FIREBASE (reemplaza el objeto vacío)
+   const firebaseConfig = {
+  apiKey: "AIzaSyAscJO3MXX0MJlhAV4lxjINHvkArmJsBV4",
+  authDomain: "citas-revision.firebaseapp.com",
+  projectId: "citas-revision",
+  storageBucket: "citas-revision.firebasestorage.app",
+  messagingSenderId: "514044149759",
+  appId: "1:514044149759:web:e2512cf4e9b920985671ca"
+};
+
+    // Inicializar Firebase y Firestore
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    let appointments = [];
+    let selectedSlot = null;
+    const ADMIN_PASSWORD = "admin2026";
+
+    // 🔄 SINCRONIZACIÓN EN TIEMPO REAL
+    db.collection('citas').orderBy('hora').onSnapshot((snapshot) => {
+        appointments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        updateUI();
+    });
+
+    // DOM Elements
+    const bookingSection = document.getElementById('bookingSection');
+    const slotsSection = document.getElementById('slotsSection');
+    const confirmSection = document.getElementById('confirmSection');
+    const slotsGrid = document.getElementById('slotsGrid');
+    const userNameInput = document.getElementById('userName');
+    const confirmBtn = document.getElementById('confirmBtn');
+    const totalSlotsEl = document.getElementById('totalSlots');
+    const availSlotsEl = document.getElementById('availSlots');
+    const bookedSlotsEl = document.getElementById('bookedSlots');
+    const openAdminBtn = document.getElementById('openAdmin');
+    const closeAdminBtn = document.getElementById('closeAdmin');
+    const adminPanel = document.getElementById('adminPanel');
+    const addSlotBtn = document.getElementById('addSlotBtn');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const adminList = document.getElementById('adminList');
+    const passModal = document.getElementById('passModal');
+    const passOverlay = document.getElementById('passOverlay');
+    const adminPassInput = document.getElementById('adminPass');
+    const checkPassBtn = document.getElementById('checkPassBtn');
+    const cancelPassBtn = document.getElementById('cancelPassBtn');
+    const addModal = document.getElementById('addSlotModal');
+    const addOverlay = document.getElementById('addOverlay');
+    const cancelAddBtn = document.getElementById('cancelAddBtn');
+    const saveSlotBtn = document.getElementById('saveSlotBtn');
+    const successModal = document.getElementById('successModal');
+    const successOverlay = document.getElementById('successOverlay');
+    const closeSuccess = document.getElementById('closeSuccess');
+
+    confirmSection.classList.remove('hidden');
+
+    function updateUI() {
+        slotsGrid.innerHTML = '';
+        let available = 0, booked = 0;
+
+        if (appointments.length === 0) {
+            slotsGrid.innerHTML = '<p style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 40px; font-size: 1.1rem; background: rgba(255,255,255,0.03); border-radius: 12px;">📭 No hay horarios disponibles. Contacte al administrador para cargar nuevos turnos.</p>';
+            totalSlotsEl.textContent = '0'; availSlotsEl.textContent = '0'; bookedSlotsEl.textContent = '0';
+            updateConfirmButton(); updateAdminList(); return;
+        }
+
+        appointments.forEach((slot, idx) => {
+            const div = document.createElement('div'); div.className = 'slot';
+            if (slot.reserva) {
+                div.classList.add('booked'); booked++;
+                div.innerHTML = `<div class="slot-date">${slot.fecha}</div><div class="slot-time">${slot.hora}</div><div class="slot-user">${slot.reserva}</div>`;
+            } else {
+                available++;
+                div.innerHTML = `<div class="slot-date">${slot.fecha}</div><div class="slot-time">${slot.hora}</div>`;
+                div.onclick = () => selectSlot(idx, div);
+            }
+            slotsGrid.appendChild(div);
+        });
+
+        totalSlotsEl.textContent = appointments.length;
+        availSlotsEl.textContent = available;
+        bookedSlotsEl.textContent = booked;
+        updateConfirmButton(); updateAdminList();
+    }
+
+    function selectSlot(idx, el) {
+        document.querySelectorAll('.slot.selected').forEach(s => s.classList.remove('selected'));
+        el.classList.add('selected'); selectedSlot = idx; updateConfirmButton();
+    }
+
+    userNameInput.addEventListener('input', updateConfirmButton);
+
+    function updateConfirmButton() {
+        const hasName = userNameInput.value.trim().length >= 3;
+        const hasSlot = selectedSlot !== null && !appointments[selectedSlot]?.reserva;
+        confirmBtn.disabled = !(hasName && hasSlot);
+    }
+
+    confirmBtn.addEventListener('click', async () => {
+        if (!userNameInput.value.trim() || selectedSlot === null) return;
+        const name = userNameInput.value.trim();
+        const code = 'REV-' + Math.random().toString(36).substr(2, 5).toUpperCase() + new Date().getFullYear();
+        const slotId = appointments[selectedSlot].id;
+
+        try {
+            confirmBtn.disabled = true; confirmBtn.textContent = '⏳ Guardando...';
+            await db.collection('citas').doc(slotId).update({ reserva: name });
+            
+            document.getElementById('confName').textContent = name;
+            document.getElementById('confDate').textContent = appointments[selectedSlot].fecha;
+            document.getElementById('confTime').textContent = appointments[selectedSlot].hora;
+            document.getElementById('confCode').textContent = code;
+            successModal.style.display = 'block'; successOverlay.style.display = 'block';
+            selectedSlot = null; document.querySelectorAll('.slot.selected').forEach(s => s.classList.remove('selected'));
+        } catch (e) { alert('❌ Error al reservar: ' + e.message); }
+        finally { confirmBtn.disabled = false; confirmBtn.textContent = '✅ Confirmar Reserva'; }
+    });
+
+    closeSuccess.addEventListener('click', () => { successModal.style.display = 'none'; successOverlay.style.display = 'none'; userNameInput.value = ''; });
+
+    // Admin Password
+    openAdminBtn.addEventListener('click', () => { passModal.style.display = 'block'; passOverlay.style.display = 'block'; adminPassInput.value = ''; adminPassInput.focus(); });
+    cancelPassBtn.addEventListener('click', () => { passModal.style.display = 'none'; passOverlay.style.display = 'none'; });
+    passOverlay.addEventListener('click', () => { passModal.style.display = 'none'; passOverlay.style.display = 'none'; });
+    checkPassBtn.addEventListener('click', () => {
+        if (adminPassInput.value === ADMIN_PASSWORD) { adminPanel.style.display = 'block'; passModal.style.display = 'none'; passOverlay.style.display = 'none'; }
+        else { alert('❌ Contraseña incorrecta'); }
+    });
+
+    closeAdminBtn.addEventListener('click', () => adminPanel.style.display = 'none');
+    addOverlay.addEventListener('click', () => addModal.style.display = 'none');
+    addSlotBtn.addEventListener('click', () => { addModal.style.display = 'block'; addOverlay.style.display = 'block'; });
+    cancelAddBtn.addEventListener('click', () => { addModal.style.display = 'none'; addOverlay.style.display = 'none'; });
+
+    saveSlotBtn.addEventListener('click', async () => {
+        const d = document.getElementById('newDate').value; const t = document.getElementById('newTime').value;
+        if (!d || !t) return alert('Completa fecha y hora');
+        const formattedDate = new Date(d + 'T00:00:00').toLocaleDateString('es-ES', {weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'});
+        try { await db.collection('citas').add({ fecha: formattedDate, hora: t, reserva: '' }); }
+        catch(e) { alert('Error: ' + e.message); }
+        finally { addModal.style.display = 'none'; addOverlay.style.display = 'none'; document.getElementById('newDate').value = ''; document.getElementById('newTime').value = ''; }
+    });
+
+    clearAllBtn.addEventListener('click', async () => {
+        if (!confirm('⚠️ ¿Eliminar TODOS los horarios y citas? Esta acción no se puede deshacer.')) return;
+        try {
+            const snapshot = await db.collection('citas').get();
+            const batch = db.batch();
+            snapshot.docs.forEach(doc => batch.delete(doc.ref));
+            await batch.commit();
+            alert('✅ Agenda vaciada correctamente.');
+        } catch(e) { alert('Error: ' + e.message); }
+    });
+
+    exportBtn.addEventListener('click', () => {
+        const wsData = [['Fecha', 'Horario', 'Reserva']];
+        appointments.forEach(a => wsData.push([a.fecha, a.hora, a.reserva]));
+        const ws = XLSX.utils.aoa_to_sheet(wsData); const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Hoja1'); XLSX.writeFile(wb, 'Citas_2026_Reservadas.xlsx');
+    });
+
+    function updateAdminList() {
+        const booked = appointments.map((a, i) => ({...a, idx: i})).filter(a => a.reserva);
+        if (booked.length === 0) { adminList.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 20px;">No hay citas reservadas aún.</p>'; return; }
+        adminList.innerHTML = booked.map(a => `
+            <div style="background: rgba(255,255,255,0.05); padding: 12px; margin-bottom: 10px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; border-left: 3px solid var(--primary);">
+                <div><strong style="color: var(--text);">${a.reserva}</strong><br><span style="font-size: 0.85rem; color: var(--text-muted);">${a.fecha} • ${a.hora}</span></div>
+                <button class="btn btn-danger" style="padding: 6px 12px; font-size: 0.8rem;" onclick="cancelSingle(${a.idx})">✕ Anular</button>
+            </div>`).join('');
+    }
+
+    window.cancelSingle = async function(idx) {
+        if (!confirm('¿Cancelar esta cita específica?')) return;
+        try { await db.collection('citas').doc(appointments[idx].id).update({ reserva: '' }); }
+        catch(e) { alert('Error: ' + e.message); }
+    };
+</script>
+</body>
+</html>
